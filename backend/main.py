@@ -1,8 +1,9 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, field_validator
+import html
 import ipaddress
 import json
 import logging
@@ -132,9 +133,55 @@ class CrawlRequest(BaseModel):
     def clamp_max_pages(cls, v: int) -> int:
         return max(1, min(v, 50))
 
-@app.get("/")
-def read_root():
-    return {"message": "Welcome to VisualLens API"}
+_ROOT_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VisualLens API</title>
+<style>
+  :root {{ color-scheme: light dark; --bg: #f8fafc; --card: #ffffff; --fg: #0f172a;
+          --muted: #64748b; --border: #e2e8f0; --accent: #4f46e5; --ok: #16a34a; }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{ --bg: #0b1120; --card: #111827; --fg: #e5e7eb; --muted: #94a3b8;
+            --border: #1f2937; --accent: #818cf8; --ok: #4ade80; }}
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         background: var(--bg); color: var(--fg);
+         font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }}
+  main {{ width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--border);
+         border-radius: 12px; padding: 28px; }}
+  h1 {{ margin: 0 0 4px; font-size: 20px; font-weight: 600; }}
+  p {{ margin: 0; color: var(--muted); }}
+  .status {{ display: inline-flex; align-items: center; gap: 8px; margin: 20px 0;
+            font-size: 13px; color: var(--muted); }}
+  .dot {{ width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }}
+  nav {{ display: flex; gap: 12px; }}
+  a {{ flex: 1; text-align: center; padding: 9px 12px; border-radius: 8px; text-decoration: none;
+      font-weight: 500; border: 1px solid var(--border); color: var(--fg); }}
+  a.primary {{ background: var(--accent); border-color: var(--accent); color: #fff; }}
+  a:hover {{ opacity: .9; }}
+</style>
+</head>
+<body>
+<main>
+  <h1>VisualLens API</h1>
+  <p>Backend for AI-powered visual error detection.</p>
+  <div class="status"><span class="dot"></span>Running &middot; v{version}</div>
+  <nav>
+    <a class="primary" href="{app_url}">Open app</a>
+    <a href="/docs">API docs</a>
+  </nav>
+</main>
+</body>
+</html>"""
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def read_root() -> str:
+    app_url = _allowed_origins[0] if _allowed_origins else "http://localhost:3000"
+    return _ROOT_PAGE.format(version=html.escape(app.version), app_url=html.escape(app_url, quote=True))
 
 @app.get("/api/providers")
 def get_providers():
